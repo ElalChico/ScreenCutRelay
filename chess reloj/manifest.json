@@ -1,0 +1,12 @@
+{
+  "name": "Reloj de Ajedrez",
+  "short_name": "Reloj",
+  "description": "Reloj de ajedrez con soporte para boton de auricular",
+  "start_url": "index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0d0d0d",
+  "theme_color": "#0d0d0d",
+  "categories": ["games", "utilities"],
+  "lang": "es"
+}

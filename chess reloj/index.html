@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Reloj de Ajedrez</title>
+    <meta name="theme-color" content="#0d0d0d">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="manifest.json">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+
+        body {
+            background-color: #0d0d0d;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: row;
+            overflow: hidden;
+        }
+
+        #setupOverlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #0d0d0d;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            padding: 10px;
+        }
+
+        .setup-box {
+            background: #1a1a1a;
+            padding: 20px 25px;
+            border-radius: 12px;
+            border: 1px solid #333;
+            width: 95vw;
+            max-width: 720px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .setup-box h1 {
+            color: #fff; margin-bottom: 15px; font-size: min(5vw, 5.5vh);
+            font-weight: 300; letter-spacing: 1px; text-align: center;
+        }
+
+        .setup-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0 25px;
+            text-align: left;
+        }
+
+        .input-group { margin-bottom: 12px; }
+        .input-group label { display: block; color: #888; font-size: min(2.8vw, 3.2vh); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 1px; }
+        .input-group input {
+            width: 100%; padding: 9px; font-size: min(4vw, 4vh);
+            background: #0d0d0d; color: #fff; border: 1px solid #444;
+            border-radius: 6px; text-align: center; font-family: inherit;
+        }
+        .input-group input:focus { outline: none; border-color: #fff; }
+
+        .btn {
+            width: 100%; padding: 12px;
+            font-size: min(3.8vw, 4.2vh);
+            background: #fff; color: #000; border: none;
+            border-radius: 6px; cursor: pointer; font-weight: 600;
+            text-transform: uppercase; letter-spacing: 1px;
+            transition: background 0.2s;
+        }
+        .btn:active { background: #ccc; }
+
+        .btn-dark {
+            background: #0d0d0d; color: #fff; border: 1px solid #444;
+        }
+
+        .section-label {
+            color: #888; font-size: min(2.8vw, 3.2vh); text-transform: uppercase;
+            letter-spacing: 1px; margin: 10px 0 6px 0; text-align: left;
+        }
+
+        .theme-row {
+            display: flex; justify-content: flex-start; gap: 8px; margin: 6px 0 12px 0;
+        }
+        .theme-circle {
+            width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
+            border: 3px solid transparent; transition: border-color 0.15s, transform 0.15s;
+        }
+        .theme-circle:active { transform: scale(0.9); }
+        .theme-circle.selected { border-color: #fff; transform: scale(1.1); }
+
+        .preset-row {
+            display: flex; gap: 8px; margin: 6px 0 12px 0; flex-wrap: wrap;
+        }
+        .preset-btn {
+            flex: 1; min-width: 0; padding: 10px 0;
+            font-size: min(3.2vw, 3.8vh); font-weight: 600;
+            background: #0d0d0d; color: #888; border: 1px solid #333;
+            border-radius: 6px; cursor: pointer; transition: all 0.15s;
+            text-transform: uppercase; letter-spacing: 0.5px;
+        }
+        .preset-btn:active { background: #222; }
+        .preset-btn.selected { background: #fff; color: #000; border-color: #fff; }
+
+        .customize-toggle {
+            display: flex; align-items: center; justify-content: center;
+            gap: 8px; padding: 8px; cursor: pointer; margin-bottom: 8px;
+            color: #888; font-size: min(2.8vw, 3.2vh); text-transform: uppercase;
+            letter-spacing: 1px; transition: color 0.15s;
+        }
+        .customize-toggle:active { color: #fff; }
+        .customize-toggle.open { color: #fff; }
+        .customize-arrow {
+            font-size: 10px; transition: transform 0.2s;
+        }
+        .customize-toggle.open .customize-arrow { transform: rotate(180deg); }
+
+        .custom-row {
+            display: flex; gap: 12px; margin-bottom: 10px;
+            animation: fadeSlideIn 0.2s ease;
+        }
+        @keyframes fadeSlideIn {
+            from { opacity: 0; transform: translateY(-8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .increment-row {
+            display: flex; gap: 12px; margin-bottom: 12px;
+        }
+
+        .custom-select-group {
+            flex: 1;
+        }
+        .custom-select-group label {
+            display: block; color: #888; font-size: min(2.5vw, 2.8vh);
+            margin-bottom: 3px; text-transform: uppercase; letter-spacing: 1px;
+        }
+        .custom-select-group select {
+            width: 100%; padding: 10px; font-size: min(3.8vw, 4.2vh);
+            background: #0d0d0d; color: #fff; border: 1px solid #444;
+            border-radius: 6px; text-align: center; font-family: inherit;
+            text-align-last: center; -webkit-appearance: none; appearance: none;
+            cursor: pointer;
+        }
+        .custom-select-group select:focus { outline: none; border-color: #fff; }
+
+        .setup-footer {
+            grid-column: 1 / -1;
+            text-align: center;
+        }
+
+        .hint { color: #555; font-size: min(2.5vw, 3vh); margin-top: 12px; line-height: 1.4; }
+
+        .footer-btns {
+            display: flex; justify-content: center; gap: 20px; margin-top: 10px;
+        }
+        .footer-btns a, .footer-btns button {
+            color: #888; font-size: min(3vw, 3.5vh); background: none; border: none;
+            cursor: pointer; text-decoration: none; font-family: inherit;
+        }
+        .footer-btns a:hover, .footer-btns button:hover { color: #fff; }
+
+        .player {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.2s ease;
+            border: 3px solid #1a1a1a;
+            position: relative;
+            cursor: pointer;
+        }
+
+        .player.active .time {
+            color: #000000 !important;
+            font-weight: 900 !important;
+            text-shadow: 0 0 10px rgba(0,0,0,0.3) !important;
+            -webkit-text-stroke: 0 !important;
+        }
+        .player.active .label { color: #000000 !important; font-weight: 700 !important; }
+        .player.active .increment-badge { color: #000000 !important; font-weight: 700 !important; }
+
+        .player.inactive {
+            background-color: #1f1f1f !important;
+            border-color: #2a2a2a !important;
+            box-shadow: none !important;
+        }
+        .player.inactive .time {
+            color: #555555 !important;
+            font-weight: 900 !important;
+            text-shadow: none !important;
+            -webkit-text-stroke: 0;
+        }
+        .player.inactive .label { color: #444444 !important; }
+        .player.inactive .increment-badge { color: #333333 !important; }
+
+        .time.warning {
+            color: #ff0000 !important;
+            animation: pulse 0.8s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.03); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .time {
+            font-size: min(22vw, 25vh);
+            font-weight: 900;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        .label {
+            font-size: min(4vw, 5vh);
+            margin-bottom: 2vh;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            font-weight: 400;
+        }
+
+        .increment-badge {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            font-size: min(3vw, 3.5vh);
+            font-family: 'Courier New', monospace;
+        }
+
+        #configBtn {
+            position: fixed;
+            top: 12px; right: 12px;
+            width: 44px; height: 44px;
+            background: #2a2a2a;
+            border: none;
+            border-radius: 50%;
+            color: #aaa;
+            font-size: 22px;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 60;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #configBtn:active { background: #444; }
+
+        #settingsPanel {
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%) scale(0.95);
+            width: min(520px, 92vw);
+            max-height: 85vh;
+            background: #1a1a1a;
+            border: 1px solid #333;
+            border-radius: 12px;
+            z-index: 150;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            overflow-y: auto;
+            padding: 20px 25px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.7);
+        }
+        #settingsPanel.open {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        .panel-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0 20px;
+            text-align: left;
+        }
+
+        .panel-full { grid-column: 1 / -1; }
+
+        #panelBackdrop {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 140;
+            display: none;
+        }
+        #panelBackdrop.open { display: block; }
+
+        .panel-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 15px;
+        }
+        .panel-header h2 {
+            color: #fff; font-size: 15px; font-weight: 400; text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .panel-close {
+            background: none; border: none; color: #888; font-size: 22px;
+            cursor: pointer; padding: 5px;
+        }
+
+        .panel-section { margin-bottom: 12px; }
+        .panel-section .section-label { margin-top: 0; }
+
+        .panel-input {
+            width: 100%; padding: 9px; font-size: 14px;
+            background: #0d0d0d; color: #fff; border: 1px solid #444;
+            border-radius: 6px; text-align: center; font-family: inherit;
+        }
+        .panel-input:focus { outline: none; border-color: #fff; }
+
+        .panel-btn {
+            width: 100%; padding: 11px; font-size: 13px;
+            background: #0d0d0d; color: #fff; border: 1px solid #444;
+            border-radius: 6px; cursor: pointer; text-transform: uppercase;
+            letter-spacing: 1px; transition: background 0.2s;
+        }
+        .panel-btn:active { background: #333; }
+
+        .panel-theme-row {
+            display: flex; justify-content: flex-start; gap: 8px; margin: 6px 0;
+        }
+
+        #swapBtn {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 50px;
+            height: 50px;
+            background: rgba(30, 30, 30, 0.85);
+            border: 1px solid #555;
+            border-radius: 50%;
+            color: #aaa;
+            font-size: 22px;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            cursor: pointer;
+            transition: all 0.15s;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #swapBtn:active {
+            background: rgba(0, 200, 83, 0.6);
+            border-color: #00c853;
+            color: #fff;
+            transform: translate(-50%, -50%) scale(0.9);
+        }
+
+        #gameOverModal {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(5px);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+        }
+
+        .modal-card {
+            background: #1a1a1a;
+            border: 1px solid #333;
+            border-radius: 12px;
+            padding: 35px 45px;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .modal-card h2 {
+            color: #ff3333;
+            font-size: min(5vw, 6vh);
+            margin-bottom: 10px;
+            font-weight: 400;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .modal-card p {
+            color: #fff;
+            font-size: min(4vw, 5vh);
+            margin-bottom: 25px;
+            font-weight: 300;
+        }
+
+        .modal-btn {
+            display: inline-block;
+            padding: 12px 30px;
+            margin: 0 5px 10px 5px;
+            font-size: min(3.2vw, 3.8vh);
+            background: transparent;
+            color: #fff;
+            border: 1px solid #fff;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 400;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: all 0.2s;
+        }
+        .modal-btn:active { background: #fff; color: #000; }
+        .modal-btn.btn-orange { border-color: #ff9900; color: #ff9900; }
+        .modal-btn.btn-orange:active { background: #ff9900; color: #000; }
+        .modal-btn.btn-red { border-color: #ff5555; color: #ff5555; }
+        .modal-btn.btn-red:active { background: #ff5555; color: #000; }
+
+        .modal-footer {
+            margin-top: 15px;
+        }
+        .modal-footer a {
+            color: #555; font-size: min(3vw, 3.5vh); text-decoration: none;
+        }
+
+        @media (orientation: portrait) {
+            body { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="setupOverlay">
+        <div class="setup-box">
+            <h1>CONFIGURAR RELOJ</h1>
+
+            <div class="section-label">Tiempo de partida</div>
+            <div class="preset-row" id="presetRow">
+                <button class="preset-btn selected" data-min="10">10m</button>
+                <button class="preset-btn" data-min="15">15m</button>
+                <button class="preset-btn" data-min="20">20m</button>
+                <button class="preset-btn" data-min="30">30m</button>
+                <button class="preset-btn" data-min="40">40m</button>
+                <button class="preset-btn" data-min="60">60m</button>
+            </div>
+
+            <div class="customize-toggle" id="customizeToggle">
+                <span id="customizeLabel">Personalizar</span>
+                <span id="customizeArrow" class="customize-arrow">&#9660;</span>
+            </div>
+
+            <div class="custom-row" id="customRow" style="display:none;">
+                <div class="custom-select-group">
+                    <label>Minutos</label>
+                    <select id="customMinutes"></select>
+                </div>
+                <div class="custom-select-group">
+                    <label>Segundos</label>
+                    <select id="customSeconds"></select>
+                </div>
+            </div>
+
+            <div class="increment-row">
+                <div class="custom-select-group">
+                    <label>Incremento (seg)</label>
+                    <select id="inputIncrement"></select>
+                </div>
+            </div>
+
+            <div class="setup-grid">
+                <div>
+                    <div class="input-group">
+                        <label>Lado del Jugador 1</label>
+                        <button id="sideBtn" class="btn btn-dark">IZQUIERDA</button>
+                    </div>
+                </div>
+                <div>
+                    <div class="input-group">
+                        <label>IP DE LA PC (transmision)</label>
+                        <input type="text" id="inputPcIp" placeholder="IP de la PC (192.x.x.x)">
+                    </div>
+                    <div class="section-label">Tema</div>
+                    <div class="theme-row" id="themeRow"></div>
+                </div>
+                <div class="setup-footer">
+                    <button id="startBtn" class="btn">INICIAR PARTIDA</button>
+                    <div class="hint">
+                        Toca la pantalla para dar foco. Usa el boton del auricular para cambiar turno.<br>
+                        (Tambien funciona con teclado: Espacio, Vol, F, A, L).
+                    </div>
+                    <div class="footer-btns">
+                        <a href="https://github.com/ElalChico" target="_blank">GitHub</a>
+                        <button id="exitBtn" style="color:#ff5555;">Salir</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="gameOverModal">
+        <div class="modal-card">
+            <h2>Tiempo Agotado</h2>
+            <p id="loserText">Jugador 1</p>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;">
+                <button class="modal-btn" id="restartBtn">Nueva Partida</button>
+                <button class="modal-btn btn-orange" id="reconfigBtn">Volver a Configurar</button>
+            </div>
+            <div class="modal-footer">
+                <a href="https://github.com/ElalChico" target="_blank">GitHub</a>
+            </div>
+        </div>
+    </div>
+
+    <div id="panelBackdrop"></div>
+    <div id="settingsPanel">
+        <div class="panel-header">
+            <h2>Configuracion</h2>
+            <button class="panel-close" id="panelClose">&times;</button>
+        </div>
+        <div class="panel-grid">
+            <div>
+                <div class="panel-section">
+                    <div class="section-label">Tiempo Inicial (min)</div>
+                    <input type="number" class="panel-input" id="panelMinutes" min="1" max="180">
+                </div>
+                <div class="panel-section">
+                    <div class="section-label">Incremento (seg)</div>
+                    <input type="number" class="panel-input" id="panelIncrement" min="0" max="60">
+                </div>
+            </div>
+            <div>
+                <div class="panel-section">
+                    <div class="section-label">IP DE LA PC</div>
+                    <input type="text" class="panel-input" id="panelPcIp" placeholder="IP de la PC (192.x.x.x)">
+                </div>
+                <div class="panel-section">
+                    <div class="section-label">Tema</div>
+                    <div class="panel-theme-row" id="panelThemeRow"></div>
+                </div>
+            </div>
+            <div class="panel-full" style="display:flex;gap:10px;margin-top:5px;">
+                <button class="panel-btn" id="panelApply" style="flex:1;">Aplicar</button>
+                <button class="panel-btn" id="panelBackToConfig" style="flex:1;color:#ff9900;">Volver a Config</button>
+            </div>
+        </div>
+    </div>
+
+    <button id="configBtn">&#9776;</button>
+    <div id="swapBtn" title="Invertir lados">&#8644;</div>
+
+    <div class="player" id="p1">
+        <div class="increment-badge" id="badge1">+0s</div>
+        <div class="label">Jugador 1</div>
+        <div class="time" id="time1">10:00</div>
+    </div>
+
+    <div class="player" id="p2">
+        <div class="increment-badge" id="badge2">+0s</div>
+        <div class="label">Jugador 2</div>
+        <div class="time" id="time2">10:00</div>
+    </div>
+
+    <script>
+        const THEMES = [
+            { name: 'Verde',   g1: '#00C853', g2: '#69F0AE' },
+            { name: 'Azul',    g1: '#1976D2', g2: '#64B5F6' },
+            { name: 'Rojo',    g1: '#D32F2F', g2: '#E57373' },
+            { name: 'Morado',  g1: '#7B1FA2', g2: '#BA68C8' },
+            { name: 'Naranja', g1: '#F57C00', g2: '#FFA726' },
+        ];
+
+        let initialSeconds = 600;
+        let increment = 0;
+        let time1 = initialSeconds;
+        let time2 = initialSeconds;
+        let state = 'idle';
+        let timerInterval = null;
+        let wakeLock = null;
+        let audioCtx = null;
+        let currentTheme = parseInt(localStorage.getItem('cc_theme') || '0');
+        let pcIp = localStorage.getItem('cc_pcIp') || '';
+        let pcSendInterval = null;
+        let swappedDuringGame = false;
+
+        const elTime1 = document.getElementById('time1');
+        const elTime2 = document.getElementById('time2');
+        const badge1 = document.getElementById('badge1');
+        const badge2 = document.getElementById('badge2');
+        const p1Div = document.getElementById('p1');
+        const p2Div = document.getElementById('p2');
+        const setupOverlay = document.getElementById('setupOverlay');
+        const startBtn = document.getElementById('startBtn');
+        const gameOverModal = document.getElementById('gameOverModal');
+        const loserText = document.getElementById('loserText');
+        const restartBtn = document.getElementById('restartBtn');
+        const reconfigBtn = document.getElementById('reconfigBtn');
+        const inputIncrement = document.getElementById('inputIncrement');
+        const inputPcIp = document.getElementById('inputPcIp');
+        const presetRow = document.getElementById('presetRow');
+        const customizeToggle = document.getElementById('customizeToggle');
+        const customizeLabel = document.getElementById('customizeLabel');
+        const customRow = document.getElementById('customRow');
+        const customMinutes = document.getElementById('customMinutes');
+        const customSeconds = document.getElementById('customSeconds');
+        let selectedPreset = parseInt(localStorage.getItem('cc_preset') || '10');
+        let useCustomTime = false;
+        const sideBtn = document.getElementById('sideBtn');
+        const swapBtn = document.getElementById('swapBtn');
+        const configBtn = document.getElementById('configBtn');
+        const settingsPanel = document.getElementById('settingsPanel');
+        const panelBackdrop = document.getElementById('panelBackdrop');
+        const panelClose = document.getElementById('panelClose');
+        const panelMinutes = document.getElementById('panelMinutes');
+        const panelIncrement = document.getElementById('panelIncrement');
+        const panelPcIp = document.getElementById('panelPcIp');
+        const panelApply = document.getElementById('panelApply');
+        const panelBackToConfig = document.getElementById('panelBackToConfig');
+        const exitBtn = document.getElementById('exitBtn');
+        let player1IsLeft = localStorage.getItem('cc_side') !== 'right';
+
+        function buildThemeRow(containerId) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+            THEMES.forEach((t, i) => {
+                const c = document.createElement('div');
+                c.className = 'theme-circle' + (i === currentTheme ? ' selected' : '');
+                c.style.background = `linear-gradient(to bottom, ${t.g1}, ${t.g2})`;
+                c.title = t.name;
+                c.addEventListener('click', () => {
+                    currentTheme = i;
+                    localStorage.setItem('cc_theme', i);
+                    document.querySelectorAll('.theme-circle').forEach(el => el.classList.remove('selected'));
+                    document.querySelectorAll(`[data-theme-idx="${i}"]`).forEach(el => el.classList.add('selected'));
+                });
+                c.setAttribute('data-theme-idx', i);
+                container.appendChild(c);
+            });
+        }
+
+        buildThemeRow('themeRow');
+        buildThemeRow('panelThemeRow');
+
+        // Populate custom time selectors
+        function populateSelectors() {
+            customMinutes.innerHTML = '';
+            for (let i = 0; i <= 180; i++) {
+                const opt = document.createElement('option');
+                opt.value = i; opt.textContent = i;
+                customMinutes.appendChild(opt);
+            }
+            customSeconds.innerHTML = '';
+            for (let i = 0; i <= 59; i++) {
+                const opt = document.createElement('option');
+                opt.value = i; opt.textContent = i.toString().padStart(2, '0');
+                customSeconds.appendChild(opt);
+            }
+            inputIncrement.innerHTML = '';
+            for (let i = 0; i <= 60; i++) {
+                const opt = document.createElement('option');
+                opt.value = i; opt.textContent = i;
+                inputIncrement.appendChild(opt);
+            }
+        }
+        populateSelectors();
+
+        // Initialize preset selection
+        if (!document.querySelector(`.preset-btn[data-min="${selectedPreset}"]`)) selectedPreset = 10;
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.classList.toggle('selected', parseInt(btn.dataset.min) === selectedPreset);
+        });
+        customMinutes.value = selectedPreset;
+        customSeconds.value = 0;
+
+        // Preset button clicks
+        presetRow.addEventListener('click', (e) => {
+            const btn = e.target.closest('.preset-btn');
+            if (!btn) return;
+            selectedPreset = parseInt(btn.dataset.min);
+            localStorage.setItem('cc_preset', selectedPreset);
+            document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            useCustomTime = false;
+            customMinutes.value = selectedPreset;
+            customSeconds.value = 0;
+            customRow.style.display = 'none';
+            customizeToggle.classList.remove('open');
+            customizeLabel.textContent = 'Personalizar';
+        });
+
+        // Toggle custom time panel
+        customizeToggle.addEventListener('click', () => {
+            useCustomTime = !useCustomTime;
+            if (useCustomTime) {
+                customRow.style.display = 'flex';
+                customizeToggle.classList.add('open');
+                customizeLabel.textContent = 'Ocultar';
+                customMinutes.value = selectedPreset;
+                customSeconds.value = 0;
+            } else {
+                customRow.style.display = 'none';
+                customizeToggle.classList.remove('open');
+                customizeLabel.textContent = 'Personalizar';
+            }
+        });
+
+        inputPcIp.value = pcIp;
+        if (!player1IsLeft) {
+            sideBtn.textContent = 'DERECHA';
+            sideBtn.style.background = '#00695C';
+        }
+
+        sideBtn.addEventListener('click', () => {
+            player1IsLeft = !player1IsLeft;
+            sideBtn.textContent = player1IsLeft ? 'IZQUIERDA' : 'DERECHA';
+            sideBtn.style.background = player1IsLeft ? '#0d0d0d' : '#00695C';
+            localStorage.setItem('cc_side', player1IsLeft ? 'left' : 'right');
+        });
+
+        function formatTime(totalSeconds) {
+            if (totalSeconds < 0) totalSeconds = 0;
+            const m = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
+            const s = Math.floor(totalSeconds % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function getClockJson() {
+            return JSON.stringify({
+                p1: formatTime(time1),
+                p2: formatTime(time2),
+                active: state,
+                total: formatTime(initialSeconds)
+            });
+        }
+
+        function sendToPC() {
+            if (!pcIp) return;
+            const data = getClockJson();
+            fetch(`http://${pcIp}:5000/clock_update`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: data
+            }).catch(() => {});
+        }
+
+        function startPcSender() {
+            stopPcSender();
+            sendToPC();
+            pcSendInterval = setInterval(sendToPC, 1000);
+        }
+
+        function stopPcSender() {
+            if (pcSendInterval) { clearInterval(pcSendInterval); pcSendInterval = null; }
+        }
+
+        function updateDisplay() {
+            elTime1.textContent = formatTime(time1);
+            elTime2.textContent = formatTime(time2);
+
+            if (time1 <= 10 && time1 > 0) elTime1.classList.add('warning');
+            else elTime1.classList.remove('warning');
+
+            if (time2 <= 10 && time2 > 0) elTime2.classList.add('warning');
+            else elTime2.classList.remove('warning');
+
+            sendToPC();
+        }
+
+        function applyThemeToElement(el, theme) {
+            el.style.background = `linear-gradient(to bottom, ${THEMES[theme].g1}, ${THEMES[theme].g2})`;
+            el.style.borderColor = THEMES[theme].g2;
+            el.style.boxShadow = `0 0 30px ${THEMES[theme].g1}80`;
+        }
+
+        function clearThemeFromElement(el) {
+            el.style.background = '';
+            el.style.borderColor = '';
+            el.style.boxShadow = '';
+        }
+
+        function updateVisuals() {
+            clearThemeFromElement(p1Div);
+            clearThemeFromElement(p2Div);
+            p1Div.classList.remove('active', 'inactive');
+            p2Div.classList.remove('active', 'inactive');
+
+            if (state === 'p1') {
+                p1Div.classList.add('active');
+                p2Div.classList.add('inactive');
+                applyThemeToElement(p1Div, currentTheme);
+            } else if (state === 'p2') {
+                p2Div.classList.add('active');
+                p1Div.classList.add('inactive');
+                applyThemeToElement(p2Div, currentTheme);
+            }
+        }
+
+        function startTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if (state === 'p1') {
+                    time1--;
+                    if (time1 <= 0) { endGame(1); return; }
+                } else if (state === 'p2') {
+                    time2--;
+                    if (time2 <= 0) { endGame(2); return; }
+                }
+                updateDisplay();
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+        }
+
+        function playAlarmSound() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.type = 'sine';
+            osc.frequency.value = 1000;
+            gain.gain.value = 0.4;
+            osc.start();
+            setTimeout(() => { osc.stop(); }, 150);
+        }
+
+        function processMove() {
+            if (settingsPanel.classList.contains('open')) return;
+            if (state === 'idle') {
+                state = 'p1';
+                startTimer();
+                updateVisuals();
+                return;
+            }
+            if (state === 'p1') {
+                time1 += increment;
+                state = 'p2';
+            } else if (state === 'p2') {
+                time2 += increment;
+                state = 'p1';
+            }
+            updateDisplay();
+            updateVisuals();
+        }
+
+        function endGame(loser) {
+            stopTimer();
+            state = 'idle';
+            updateVisuals();
+            playAlarmSound();
+            loserText.textContent = `Jugador ${loser}`;
+            gameOverModal.style.display = 'flex';
+            swapBtn.style.display = 'none';
+            configBtn.style.display = 'none';
+            stopPcSender();
+        }
+
+        function resetGame() {
+            time1 = initialSeconds;
+            time2 = initialSeconds;
+            state = 'idle';
+            gameOverModal.style.display = 'none';
+            elTime1.classList.remove('warning');
+            elTime2.classList.remove('warning');
+            updateDisplay();
+            updateVisuals();
+        }
+
+        function showSetup() {
+            stopTimer();
+            stopPcSender();
+            state = 'idle';
+            if (swappedDuringGame) {
+                document.body.insertBefore(p1Div, p2Div);
+                swappedDuringGame = false;
+            }
+            gameOverModal.style.display = 'none';
+            settingsPanel.classList.remove('open');
+            panelBackdrop.classList.remove('open');
+            swapBtn.style.display = 'none';
+            configBtn.style.display = 'none';
+            setupOverlay.style.display = 'flex';
+            updateVisuals();
+        }
+
+        function initMediaSession() {
+            if (!('mediaSession' in navigator)) return;
+            const actions = ['play', 'pause', 'nexttrack', 'previoustrack'];
+            actions.forEach(action => {
+                try { navigator.mediaSession.setActionHandler(action, () => processMove()); } catch(e) {}
+            });
+            navigator.mediaSession.metadata = new MediaMetadata({
+                title: 'Reloj de Ajedrez',
+                artist: 'Chess Clock',
+                album: 'Partida en curso'
+            });
+        }
+
+        startBtn.addEventListener('click', async () => {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') await audioCtx.resume();
+
+            if (useCustomTime) {
+                initialSeconds = Math.max(1, parseInt(customMinutes.value) * 60 + parseInt(customSeconds.value));
+            } else {
+                initialSeconds = selectedPreset * 60;
+            }
+            increment = Math.max(0, parseInt(inputIncrement.value) || 0);
+            pcIp = inputPcIp.value.trim();
+            localStorage.setItem('cc_pcIp', pcIp);
+
+            time1 = initialSeconds;
+            time2 = initialSeconds;
+            swappedDuringGame = false;
+
+            badge1.textContent = `+${increment}s`;
+            badge2.textContent = `+${increment}s`;
+
+            if (!player1IsLeft) {
+                document.body.insertBefore(p2Div, p1Div);
+            } else {
+                document.body.insertBefore(p1Div, p2Div);
+            }
+
+            setupOverlay.style.display = 'none';
+            configBtn.style.display = 'flex';
+            swapBtn.style.display = 'flex';
+            updateDisplay();
+            updateVisuals();
+
+            initMediaSession();
+            if (pcIp) startPcSender();
+
+            try {
+                if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+                if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{});
+            } catch (err) {}
+        });
+
+        restartBtn.addEventListener('click', () => {
+            if (swappedDuringGame) {
+                document.body.insertBefore(p1Div, p2Div);
+                swappedDuringGame = false;
+            }
+            gameOverModal.style.display = 'none';
+            swapBtn.style.display = 'flex';
+            configBtn.style.display = 'flex';
+            resetGame();
+            if (pcIp) startPcSender();
+        });
+
+        reconfigBtn.addEventListener('click', showSetup);
+
+        configBtn.addEventListener('click', () => {
+            stopTimer();
+            stopPcSender();
+            state = 'idle';
+            updateVisuals();
+            settingsPanel.classList.add('open');
+            panelBackdrop.classList.add('open');
+            panelMinutes.value = Math.round(initialSeconds / 60);
+            panelIncrement.value = increment;
+            panelPcIp.value = pcIp;
+            document.querySelectorAll('#panelThemeRow .theme-circle').forEach(el => el.classList.remove('selected'));
+            document.querySelectorAll(`#panelThemeRow [data-theme-idx="${currentTheme}"]`).forEach(el => el.classList.add('selected'));
+        });
+
+        function closePanel() {
+            settingsPanel.classList.remove('open');
+            panelBackdrop.classList.remove('open');
+        }
+
+        panelClose.addEventListener('click', closePanel);
+        panelBackdrop.addEventListener('click', closePanel);
+
+        panelApply.addEventListener('click', () => {
+            initialSeconds = Math.max(1, parseInt(panelMinutes.value) || 10) * 60;
+            increment = Math.max(0, parseInt(panelIncrement.value) || 0);
+            pcIp = panelPcIp.value.trim();
+            localStorage.setItem('cc_pcIp', pcIp);
+            time1 = initialSeconds;
+            time2 = initialSeconds;
+            state = 'idle';
+            badge1.textContent = `+${increment}s`;
+            badge2.textContent = `+${increment}s`;
+            closePanel();
+            updateDisplay();
+            updateVisuals();
+            if (pcIp) startPcSender();
+        });
+
+        panelBackToConfig.addEventListener('click', showSetup);
+
+        exitBtn.addEventListener('click', () => {
+            if (navigator.app && navigator.app.exitApp) {
+                navigator.app.exitApp();
+            } else {
+                window.close();
+            }
+        });
+
+        swapBtn.addEventListener('click', () => {
+            const body = document.body;
+            if (swappedDuringGame) {
+                body.insertBefore(p1Div, p2Div);
+                swappedDuringGame = false;
+            } else {
+                body.insertBefore(p2Div, p1Div);
+                swappedDuringGame = true;
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (e.code === 'Space' || key === 'mediaplaypause' ||
+                key === 'volumeup' || key === 'volumedown' ||
+                key === 'a' || key === 'l' || key === 'f') {
+                e.preventDefault();
+                processMove();
+            }
+        });
+
+        p1Div.addEventListener('click', () => processMove());
+        p2Div.addEventListener('click', () => processMove());
+
+        document.addEventListener('visibilitychange', async () => {
+            if (wakeLock !== null && document.visibilityState === 'visible') {
+                try { wakeLock = await navigator.wakeLock.request('screen'); } catch(e) {}
+            }
+        });
+
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch(() => {});
+            });
+        }
+
+        updateDisplay();
+    </script>
+</body>
+</html>

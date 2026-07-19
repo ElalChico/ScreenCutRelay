@@ -1,0 +1,23 @@
+# Config con credenciales reales
+config.json
+
+# Cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Historial PGN local
+HISTORIAL PGN*/
+
+# IDE
+.vs/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+*.log
+
+# Entorno virtual
+venv/
+.env/

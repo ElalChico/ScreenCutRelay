@@ -1,0 +1,33 @@
+{
+  "firebase": {
+    "databaseURL": "https://TU-PROYECTO.firebaseio.com",
+    "idchessUrl": "https://TU-IDCHESS.firebaseio.com",
+    "gameId": "partida_principal"
+  },
+  "video": {
+    "mode": "mobile",
+    "adbPath": "adb.exe",
+    "scrcpyPath": "scrcpy.exe"
+  },
+  "display": {
+    "mode": "video",
+    "boardTheme": "classic",
+    "fontSize": 32,
+    "clockFontSize": 32,
+    "pgnFontSize": 12,
+    "pgnHistFontSize": 10
+  },
+  "names": {
+    "presetIndex": 3
+  },
+  "game": {
+    "timeMinutes": 10,
+    "clocksVisible": true,
+    "autoDeleteDays": 2
+  },
+  "pgn": {
+    "captureMethod": "adb",
+    "adbSpeed": "uiautomator",
+    "fontSize": 12
+  }
+}

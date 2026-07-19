@@ -1,0 +1,52 @@
+# Binarios y ejecutables
+*.exe
+*.dll
+scrcpy*
+adb.exe
+AdbWinApi.dll
+AdbWinUsbApi.dll
+
+# Config con credenciales reales
+ScreenCutRelay/config.json
+
+# Cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Historial PGN local
+HISTORIAL PGN*/
+
+# IDE
+.vs/
+.vscode/
+*.swp
+*.swo
+
+# Windows
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Logs
+*.log
+
+# Entorno virtual
+venv/
+.env/
+
+# Build artifacts (APK)
+chess reloj/apk/app/build/
+chess reloj/apk/.gradle/
+chess reloj/apk/local.properties
+chess reloj/.gradle/
+
+# Archivos que no se suben
+EXTRACCION_PGN_IDCHESS.txt
+AGENTS.md
+ScreenCutRelay/_tests/
+ScreenCutRelay/casillas-tablero.txt
+
+# Otros
+*.zip
+*.7z
