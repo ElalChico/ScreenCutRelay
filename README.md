@@ -2,6 +2,18 @@
 
 Sistema de transmision en vivo para partidas de ajedrez: captura el tablero desde un celular, recibe los tiempos del reloj desde otro celular, y superpone nombres + relojes en un overlay web con tablero virtual.
 
+## Por que existe este proyecto
+
+No tengo tableros electronicos. No tengo presupuesto para suscripciones de transmision. Pero si tengo un celular con camara, otro celular viejo, y una PC.
+
+Este sistema nacio de la necesidad de **transmitir partidas de ajedrez sin depender de apps de pago, tableros electronicos ni plataformas cerradas**. Es una herramienta para quien quiera compartir ajedrez con el mundo sin que el dinero sea una barrera.
+
+La cultura del ajedrez es de todos. Las partidas se juegan en tableros fisicos, con relojes de arena o digitales, en clubes, parques y casas. Esta herramienta existe para que esas partidas puedan llegar a cualquier pantalla, sin costo y sin burocracia.
+
+Si te sirve, usalo. Si lo mejoras, compartilo. Eso es el ajedrez.
+
+---
+
 ## Arquitectura del sistema
 
 ```
@@ -19,6 +31,8 @@ Movil 2 (chessclock APK) ──HTTP POST──> PC (Python Flask) ──HTTP─�
 - **PC**: Ejecuta el servidor Python (Flask). Captura la pantalla del movil 1, extrae los movimientos, y transmite todo por web.
 
 > **Nota sobre la APK del reloj:** La APK fue probada en un Samsung A022M (funciona correctamente) pero **no funciona en todos los dispositivos**. En un Moto G52 no se detecto la transmision de tiempos. Si tu dispositivo no es compatible, puedes usar el sistema sin reloj (solo tablero y nombres).
+
+> **La APK del reloj** es un reloj de ajedrez independiente. Aunque fue creada para este sistema de transmision, podes usarla para cualquier partida. Envia los tiempos por HTTP, lo que la hace compatible con cualquier sistema que quiera recibir datos de reloj.
 
 ---
 
@@ -231,7 +245,7 @@ Acceder a `http://127.0.0.1:5000/control`:
 
 ## APK del reloj (Movil 2 — opcional)
 
-La APK "chess reloj" (paquete: `com.chessclock`) es un reloj de ajedrez para Android que envia los tiempos a la PC via HTTP POST cada segundo.
+La APK "chess reloj" (paquete: `com.chessclock`) es un reloj de ajedrez para Android. Fue creada para este sistema de transmision, pero es un reloj independiente que podes usar para cualquier partida.
 
 ### Instalar
 
@@ -246,6 +260,7 @@ La APK "chess reloj" (paquete: `com.chessclock`) es un reloj de ajedrez para And
 - IP de PC guardada y auto-cargada
 - Boton de configuracion visible durante el juego
 - Incremento de tiempo configurable
+- Envio de tiempos por HTTP (compatible con cualquier sistema)
 
 ### Compilar desde codigo fuente (opcional)
 
