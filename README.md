@@ -209,10 +209,66 @@ Acceder a `http://127.0.0.1:5000/control`:
 - **Modo visualizacion**: Video / Tablero / Ambos
 - **Fondo del tablero**: Imagen personalizada via selector de archivos
 - **Firebase**: Activar/desactivar transmision a Firebase Realtime Database
+- **Transmitir a B-Chess**: Iniciar/detener la transmision B3 (protocolo B3) hacia el APK, el escritorio o el visor web de B-Chess
 - **Config Avanzada**: URL de Firebase, Game ID
 - **Abrir carpeta**: Abre la carpeta de historial PGN
 - **Ventana Espectador**: Abre la vista de espectador en nueva pestana
 - **Terminar partida**: Guarda el PGN y permite reiniciar
+
+---
+
+## Ver la partida en B-Chess (protocolo B3)
+
+> ScreenCutRelay es un **emisor**: la app de B-Chess (APK, Windows o visor web)
+> puede ver la partida que ScreenCutRelay esta emitiendo. El canal es
+> **independiente** de la partida en curso: si el relay B3 no esta disponible,
+> la captura por OCR sigue funcionando igual.
+
+### 1. Configuracion
+
+En `config.json` (o desde el boton **"Transmitir a B-Chess"** del panel):
+
+```json
+{
+  "b3": {
+    "relayUrl": "ws://192.168.1.50:5892",
+    "streamId": "SCREENCUT",
+    "password": ""
+  }
+}
+```
+
+| Campo | Descripcion |
+|-------|-------------|
+| `relayUrl` | URL del relay B3. En LAN, la IP de la PC que ejecuta el relay (por defecto `ws://127.0.0.1:5892`). |
+| `streamId` | Codigo de transmision (se pone en mayusculas). Es el codigo que luego escribe el espectador en B-Chess. |
+| `password` | Contrasena opcional del stream (si el emisor la exige). |
+
+### 2. Emitir
+
+Panel de control -> **"Transmitir a B-Chess"** -> **Iniciar**. La API tambien
+permite controlarlo por HTTP:
+
+| Endpoint | Metodo | Descripcion |
+|----------|--------|-------------|
+| `/api/b3/start` | POST | Inicia la transmision B3 (`relayUrl`, `streamId`, `password`) |
+| `/api/b3/stop` | POST | Detiene la transmision B3 |
+| `/api/b3/status` | GET | Estado de la transmision B3 |
+| `/clock_update` | POST | Ademas, cada actualizacion de reloj se reenvia al canal B3 |
+
+### 3. Ver desde B-Chess
+
+- **APK**: Partida -> *Transmitir partida* -> pestana **Espectador** -> URL del relay
+  y codigo -> *Unirse*.
+- **Windows**: panel 📡 -> *Tablero ScreenCutRelay* (usa el visor web de B-Chess).
+- **Navegador**: `http://<IP-del-relay>:5892/spectator?stream=<CODIGO>`.
+
+> ℹ️ ScreenCutRelay reconoce el PGN por OCR, asi que transmite las jugadas en
+> **SAN** (notacion algebraica) y sin FEN. B-Chess reconstruye el tablero
+> reproduciendo esa lista de jugadas sobre la posicion inicial.
+
+> 🔎 El relay B3 se puede arrancar aparte con `node relay-server.js --port 5892`
+> (vive en el repositorio de B-Chess Desktop).
 
 ---
 
@@ -295,6 +351,9 @@ La APK puede no funcionar en todos los dispositivos. Si no detecta el reloj, usa
 | `/pgn_buffer` | GET | Devuelve movimientos recientes con timestamps |
 | `/clock_update` | POST | Recibe datos del reloj desde la APK |
 | `/video_feed` | GET | Stream MJPEG de video |
+| `/api/b3/start` | POST | Inicia la transmision B3 hacia B-Chess |
+| `/api/b3/stop` | POST | Detiene la transmision B3 |
+| `/api/b3/status` | GET | Estado de la transmision B3 |
 
 ---
 
@@ -370,6 +429,7 @@ Requisitos externos (incluidos en la carpeta):
 | Archivo | Descripcion |
 |---------|-------------|
 | `transmitir_web.py` | Script principal (Flask server + overlay + tablero virtual + captura PGN) |
+| `b3_publisher.py` | Emisor B3: publica la partida en el relay para que la vea B-Chess (solo stdlib) |
 | `config.py` | Modulo de configuracion (lectura/escritura/merge) |
 | `config.example.json` | Plantilla de configuracion |
 | `transmitir_web.bat` | Launcher (mata procesos viejos, detecta Python) |

@@ -22,6 +22,13 @@ from PIL import Image, ImageTk
 # Config system
 from config import get, get_all, set_config, save_user_config
 
+# Emisor B3: permite que el APK y el escritorio de B-Chess vean esta
+# transmision como espectadores (protocolo B3 compartido).
+try:
+    from b3_publisher import B3Publisher
+except ImportError:
+    B3Publisher = None
+
 try:
     from flask import Flask, Response, render_template_string, request, jsonify
 except ImportError:
@@ -146,6 +153,114 @@ firebase_poll_thread_running = False
 # Firebase toggle
 transmitir_firebase = False  # Desactivado por defecto, se activa manualmente con el botón
 current_game_id = get('firebase.gameId', 'partida_principal')
+
+# ============================================================
+# TRANSMISION B3 HACIA B-CHESS (APK / escritorio / web)
+# ============================================================
+# ScreenCutRelay actua como EMISOR: el APK y el EXE de B-Chess se conectan
+# como ESPECTADORES a este mismo canal. Es independiente del juego: si el
+# relay B3 no esta disponible, la captura por OCR sigue funcionando igual.
+b3_publisher = None
+b3_relay_url = get('b3.relayUrl', 'ws://127.0.0.1:5892')
+b3_stream_id = get('b3.streamId', 'SCREENCUT')
+b3_password = get('b3.password', '')
+b3_enabled = False
+
+
+def b3_clock_to_ms(value):
+    """Convierte "MM:SS" (o un numero de segundos) a milisegundos."""
+    try:
+        text = str(value).strip()
+        if ':' in text:
+            minutes, _, seconds = text.partition(':')
+            return max(0, int(float(minutes or 0)) * 60000 + int(float(seconds or 0)) * 1000)
+        return max(0, int(float(text)) * 1000)
+    except Exception:
+        return 0
+
+
+def b3_side_to_move():
+    """Devuelve "white"/"black" segun el reloj activo de ScreenCutRelay."""
+    active = str(clock_active or '').lower()
+    if active in ('top', 'white', 'white_top', 'w'):
+        return 'white'
+    if active in ('bottom', 'black', 'black_bottom', 'b'):
+        return 'black'
+    # Sin reloj activo se deduce por el numero de jugadas (blanco empieza).
+    with pgn_lock:
+        total = 0
+        for pair in pgn_moves_adb:
+            if pair[1]:
+                total += 1
+            if pair[2]:
+                total += 1
+    return 'white' if total % 2 == 0 else 'black'
+
+
+def b3_publish_clock():
+    if not b3_publisher:
+        return
+    with clock_lock:
+        white_ms = b3_clock_to_ms(clock_top_time)
+        black_ms = b3_clock_to_ms(clock_bottom_time)
+    b3_publisher.publish_clock(white_ms, black_ms, b3_side_to_move(),
+                               str(clock_active or '').lower() == 'idle')
+
+
+def b3_publish_move(ply, san):
+    if not b3_publisher or not san:
+        return
+    b3_publisher.publish_move(ply, san)
+
+
+def b3_publish_end(result='draw', reason='', pgn=''):
+    if not b3_publisher:
+        return
+    b3_publisher.publish_end(result, reason, '', pgn)
+
+
+def b3_start():
+    """Arranca la transmision B3 con la configuracion guardada."""
+    global b3_publisher, b3_enabled
+    if B3Publisher is None:
+        return False, 'El modulo b3_publisher.py no esta disponible'
+    if b3_publisher and b3_publisher.running:
+        return True, 'Ya estaba transmitiendo'
+    relay = (get('b3.relayUrl', 'ws://127.0.0.1:5892') or '').strip()
+    stream = (get('b3.streamId', 'SCREENCUT') or 'SCREENCUT').strip().upper()
+    password = get('b3.password', '') or None
+    if not relay:
+        return False, 'Falta la URL del relay B3'
+    try:
+        publisher = B3Publisher(
+            relay_url=relay,
+            stream_id=stream,
+            password=password,
+            white_name=player_top_name,
+            black_name=player_bottom_name,
+            game_mode='screencut',
+            time_ms=b3_clock_to_ms(clock_top_time),
+            increment_ms=0,
+            logger=lambda msg: print('[B3] %s' % msg),
+        )
+    except Exception as exc:
+        return False, 'No se pudo crear el emisor: %s' % exc
+    b3_publisher = publisher
+    b3_enabled = True
+    publisher.start()
+    return True, 'Transmitiendo a %s (codigo %s)' % (relay, stream)
+
+
+def b3_stop():
+    global b3_publisher, b3_enabled
+    if b3_publisher:
+        try:
+            b3_publisher.stop()
+        except Exception:
+            pass
+    b3_publisher = None
+    b3_enabled = False
+    return True, 'Transmision B3 detenida'
 
 # Replay state (shared between control and spectator)
 replay_mode = False
@@ -1085,6 +1200,15 @@ def get_html_template():
             </div>
             <div class="sep"></div>
             <div class="row">
+                <button id="b3-toggle-btn" title="Transmitir la partida a B-Chess (APK, escritorio y web)" style="width:100%;" onclick="toggleB3()">
+                    📡 Transmitir a B-Chess
+                </button>
+                <div id="b3-status" style="font-size:0.65rem;color:#888;margin-top:4px;padding-left:2px;">
+                    {% if b3_enabled %}Transmitiendo al relay B3{% else %}Sin transmision B3{% endif %}
+                </div>
+            </div>
+            <div class="sep"></div>
+            <div class="row">
                 <span class="row-label">Configuración Avanzada</span>
             </div>
             <div class="row">
@@ -1100,6 +1224,19 @@ def get_html_template():
                 <div class="row">
                     <span class="row-label">Game ID</span>
                     <input type="text" id="config-game-id" placeholder="partida_principal" style="width:100%;padding:6px;border-radius:4px;border:1px solid #555;background:#222;color:#fff;">
+                </div>
+                <div class="sep"></div>
+                <div class="row">
+                    <span class="row-label">Relay B3 (B-Chess)</span>
+                    <input type="text" id="config-b3-relay" value="{{ config.get('b3', {}).get('relayUrl', 'ws://127.0.0.1:5892') }}" placeholder="ws://192.168.1.50:5892" style="width:100%;padding:6px;border-radius:4px;border:1px solid #555;background:#222;color:#fff;">
+                </div>
+                <div class="row">
+                    <span class="row-label">Codigo de transmision B3</span>
+                    <input type="text" id="config-b3-stream" value="{{ config.get('b3', {}).get('streamId', 'SCREENCUT') }}" placeholder="SCREENCUT" style="width:100%;padding:6px;border-radius:4px;border:1px solid #555;background:#222;color:#fff;">
+                </div>
+                <div class="row">
+                    <span class="row-label">Contrasena B3 (opcional)</span>
+                    <input type="password" id="config-b3-password" value="{{ config.get('b3', {}).get('password', '') }}" placeholder="(vacio = publico)" style="width:100%;padding:6px;border-radius:4px;border:1px solid #555;background:#222;color:#fff;">
                 </div>
                 <div class="sep"></div>
                 <div class="row">
@@ -1723,8 +1860,14 @@ handle.onmousedown = function(e) {
                     let gameTime = document.getElementById('config-game-time');
                     let autoDelete = document.getElementById('config-auto-delete');
                     let pgnMethod = document.getElementById('config-pgn-method');
+                    let b3Relay = document.getElementById('config-b3-relay');
+                    let b3Stream = document.getElementById('config-b3-stream');
+                    let b3Password = document.getElementById('config-b3-password');
                     if (fbUrl && fbUrl.value) data['firebase.databaseURL'] = fbUrl.value;
                     if (gameId && gameId.value) data['firebase.gameId'] = gameId.value;
+                    if (b3Relay && b3Relay.value) data['b3.relayUrl'] = b3Relay.value.trim();
+                    if (b3Stream && b3Stream.value) data['b3.streamId'] = b3Stream.value.trim().toUpperCase();
+                    if (b3Password) data['b3.password'] = b3Password.value;
                     if (adbPath && adbPath.value) data['video.adbPath'] = adbPath.value;
                     if (scrcpyPath && scrcpyPath.value) data['video.scrcpyPath'] = scrcpyPath.value;
                     if (boardTheme) data['display.boardTheme'] = boardTheme.value;
@@ -1746,6 +1889,62 @@ handle.onmousedown = function(e) {
                     }).catch(() => {});
                 }
                 window.saveConfig = saveConfig;
+
+                // ========================================================
+                // Transmision B3 hacia B-Chess (APK / escritorio / web)
+                // ========================================================
+                function b3StatusText(text) {
+                    let el = document.getElementById('b3-status');
+                    if (el) el.textContent = text;
+                }
+
+                function toggleB3() {
+                    let btn = document.getElementById('b3-toggle-btn');
+                    let relay = document.getElementById('config-b3-relay');
+                    let stream = document.getElementById('config-b3-stream');
+                    let password = document.getElementById('config-b3-password');
+                    let isRunning = btn && btn.dataset.running === '1';
+                    let url = isRunning ? '/api/b3/stop' : '/api/b3/start';
+                    let body = isRunning ? {} : {
+                        relayUrl: relay ? relay.value.trim() : '',
+                        streamId: stream ? stream.value.trim().toUpperCase() : '',
+                        password: password ? password.value : ''
+                    };
+                    b3StatusText('Conectando con el relay B3...');
+                    fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body)
+                    }).then(r => r.json()).then(d => {
+                        if (d.status === 'ok') {
+                            if (btn) {
+                                btn.dataset.running = isRunning ? '0' : '1';
+                                btn.textContent = isRunning ? '📡 Transmitir a B-Chess' : '⏹ Detener transmision B3';
+                                btn.style.background = isRunning ? '' : '#ff4444';
+                            }
+                            b3StatusText(d.message || (isRunning ? 'Transmision B3 detenida' : 'Transmitiendo a B-Chess'));
+                        } else {
+                            b3StatusText('Error: ' + (d.message || 'desconocido'));
+                        }
+                    }).catch(err => {
+                        b3StatusText('Error: ' + err.message);
+                    });
+                }
+                window.toggleB3 = toggleB3;
+
+                document.addEventListener('DOMContentLoaded', function () {
+                    let btn = document.getElementById('b3-toggle-btn');
+                    if (!btn) return;
+                    btn.addEventListener('click', toggleB3);
+                    fetch('/api/b3/status').then(r => r.json()).then(d => {
+                        if (d && d.running) {
+                            btn.dataset.running = '1';
+                            btn.textContent = '⏹ Detener transmision B3';
+                            btn.style.background = '#ff4444';
+                            b3StatusText('Transmitiendo al relay B3 (' + (d.streamId || '') + ')');
+                        }
+                    }).catch(() => {});
+                });
 
                 function resetConfig() {
                     if (!confirm('Restaurar configuración a valores por defecto?')) return;
@@ -2906,6 +3105,12 @@ def clock_update():
                 game_time_minutes = max(1, int(parts[0]))
             except Exception:
                 pass
+    # Si hay una transmision B3 activa, los relojes se reenvian a los
+    # espectadores (el canal es aparte de la partida).
+    try:
+        b3_publish_clock()
+    except Exception:
+        pass
     return Response(json.dumps({'status': 'ok'}), mimetype='application/json')
 
 
@@ -2968,6 +3173,7 @@ def index():
         firebase_active=transmitir_firebase,
         pgn_adb_speed=pgn_adb_speed,
         config=config,
+        b3_enabled=b3_enabled,
         clocks_visible=clocks_visible)
 
 @app.route('/control')
@@ -2983,6 +3189,8 @@ def control():
         display_mode=display_mode, board_theme=board_theme,
         firebase_active=transmitir_firebase,
         pgn_adb_speed=pgn_adb_speed,
+        config=config,
+        b3_enabled=b3_enabled,
         clocks_visible=clocks_visible)
 
 
@@ -3239,11 +3447,7 @@ def push_pgn_to_firebase(pgn_text, game_id=None):
     if game_id is None:
         firebase_game_counter += 1
         game_id = firebase_game_counter
-    firebase_db_url = get('firebase.databaseURL', '')
-    if not firebase_db_url:
-        print("[FIREBASE-RT] databaseURL no configurada en config.json")
-        return
-    url = f"{firebase_db_url}/games/{game_id}.json"
+    url = f"https://chesstransmitter-default-rtdb.firebaseio.com/games/{game_id}.json"
     data = {
         "pgn": pgn_text,
         "white": player_top_name,
@@ -3272,6 +3476,7 @@ def firebase_realtime_loop():
     global clock_top_time, clock_bottom_time, clock_active, game_time_minutes
     time.sleep(5)
     print("[FIREBASE-RT] Hilo de transmisión en tiempo real iniciado")
+    print(f"[FIREBASE-RT] URL: https://chesstransmitter-default-rtdb.firebaseio.com/games/{current_game_id}.json")
     print(f"[FIREBASE-RT] Transmisión activa: {transmitir_firebase}")
     sys.stdout.flush()
     error_count = 0
@@ -3282,7 +3487,7 @@ def firebase_realtime_loop():
                     moves_adb = list(pgn_moves_adb)
                 pgn_adb = format_pgn_from_pairs(moves_adb) if moves_adb else ""
                 game_id = current_game_id or "partida_principal"
-                url = f"{firebase_db_url}/games/{game_id}.json"
+                url = f"https://chesstransmitter-default-rtdb.firebaseio.com/games/{game_id}.json"
                 data = {
                     "pgn": pgn_adb,
                     "white": player_top_name,
@@ -3344,6 +3549,48 @@ def toggle_firebase():
     return jsonify(status)
 
 
+# ============================================================
+# API de transmision B3 (B-Chess APK / escritorio / web)
+# ============================================================
+@app.route('/api/b3/status', methods=['GET'])
+def api_b3_status():
+    """Estado de la transmision B3."""
+    if b3_publisher:
+        return jsonify(b3_publisher.status())
+    return jsonify({
+        "running": False,
+        "connected": False,
+        "relayUrl": get('b3.relayUrl', 'ws://127.0.0.1:5892'),
+        "streamId": get('b3.streamId', 'SCREENCUT'),
+        "moves": 0,
+        "spectators": 0,
+    })
+
+
+@app.route('/api/b3/start', methods=['POST'])
+def api_b3_start():
+    """Arranca la transmision B3 con la configuracion guardada."""
+    try:
+        data = request.json or {}
+    except Exception:
+        data = {}
+    if data.get('relayUrl'):
+        set_config('b3.relayUrl', str(data['relayUrl']).strip())
+    if data.get('streamId'):
+        set_config('b3.streamId', str(data['streamId']).strip().upper())
+    if 'password' in data:
+        set_config('b3.password', data.get('password') or '')
+    ok, message = b3_start()
+    return jsonify({"status": "ok" if ok else "error", "message": message}), (200 if ok else 400)
+
+
+@app.route('/api/b3/stop', methods=['POST'])
+def api_b3_stop():
+    """Detiene la transmision B3."""
+    ok, message = b3_stop()
+    return jsonify({"status": "ok" if ok else "error", "message": message})
+
+
 # Config API endpoints
 @app.route('/api/config', methods=['GET'])
 def api_config_get():
@@ -3372,7 +3619,8 @@ def api_config_post():
             'display.clockFontSize', 'display.pgnFontSize', 'display.pgnHistFontSize',
             'names.presetIndex',
             'game.timeMinutes', 'game.clocksVisible', 'game.autoDeleteDays',
-            'pgn.captureMethod', 'pgn.fontSize'
+            'pgn.captureMethod', 'pgn.fontSize',
+            'b3.relayUrl', 'b3.streamId', 'b3.password'
         ]
         
         for key, value in data.items():
@@ -4008,6 +4256,15 @@ def pgn_capture_loop():
                         pgn_moves_adb = []
                     print("[PGN-ADB] Nueva partida detectada")
                     sys.stdout.flush()
+                    # Transmision B3: se anuncia la partida a los espectadores.
+                    try:
+                        if b3_publisher:
+                            b3_publisher.publish_start()
+                            b3_publisher.publish_snapshot()
+                            b3_publish_clock()
+                    except Exception as e:
+                        print(f"[B3] Error al anunciar partida: {e}")
+                        sys.stdout.flush()
 
                 if result:
                     pgn_adb_last_result = result
@@ -4019,12 +4276,24 @@ def pgn_capture_loop():
                             if existing[0] == pair[0]:
                                 if pair[1] and not existing[1]:
                                     pgn_moves_adb[i] = pair
+                                    try:
+                                        b3_publish_move(i * 2, pair[1])
+                                    except Exception:
+                                        pass
                                 elif pair[2] and not existing[2]:
                                     pgn_moves_adb[i] = pair
+                                    try:
+                                        b3_publish_move(i * 2 + 1, pair[2])
+                                    except Exception:
+                                        pass
                                 found = True
                                 break
                         if not found and pair[1]:
                             pgn_moves_adb.append(pair)
+                            try:
+                                b3_publish_move(len(pgn_moves_adb) * 2 - 2, pair[1])
+                            except Exception:
+                                pass
                             try:
                                 pgn_move_buffer.put_nowait({
                                     'move_num': pair[0],
@@ -4047,6 +4316,7 @@ def pgn_capture_loop():
                             sys.stdout.flush()
             else:
                 if pgn_game_active_adb:
+                    pgn_text = ''
                     with pgn_lock:
                         if pgn_moves_adb:
                             pgn_text = format_pgn_from_pairs(pgn_moves_adb)
@@ -4062,6 +4332,11 @@ def pgn_capture_loop():
                     last_auto_save_str = ""
                     print("[PGN-ADB] Partida finalizada, PGN guardado")
                     sys.stdout.flush()
+                    # Transmision B3: fin de partida para los espectadores.
+                    try:
+                        b3_publish_end('draw', 'Partida finalizada en ScreenCutRelay', pgn_text)
+                    except Exception:
+                        pass
 
         except Exception as e:
             print(f"[PGN-ADB] Error: {e}")
@@ -4080,10 +4355,7 @@ def firebase_poll_loop():
     print("[PGN-FB] Solo el metodo ADB esta disponible")
     sys.stdout.flush()
 
-    firebase_url = get('firebase.idchessUrl', '')
-    if not firebase_url:
-        print("[PGN-FB] idchessUrl no configurada en config.json")
-        return
+    firebase_url = "https://idchess-friflex.firebaseio.com"
     error_logged = False
 
     while True:

@@ -12,8 +12,7 @@ _USER_CONFIG = None
 
 DEFAULTS = {
     "firebase": {
-        "databaseURL": "https://TU-PROYECTO.firebaseio.com",
-        "idchessUrl": "https://TU-IDCHESS.firebaseio.com",
+        "databaseURL": "https://chesstransmitter-default-rtdb.firebaseio.com",
         "gameId": "partida_principal"
     },
     "video": {
@@ -40,6 +39,11 @@ DEFAULTS = {
     "pgn": {
         "captureMethod": "adb",
         "fontSize": 12
+    },
+    "b3": {
+        "relayUrl": "ws://127.0.0.1:5892",
+        "streamId": "SCREENCUT",
+        "password": ""
     }
 }
 
